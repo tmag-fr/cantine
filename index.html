@@ -27,7 +27,7 @@ header .who button{background:none;border:none;color:#fff3e6;text-decoration:und
 .onglets button.actif{background:#fff;color:#c9553a}
 .h-haut{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
 .h-outils{width:100%;display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.3)}
-.h-outils .legende{display:flex;gap:12px;flex-wrap:wrap;font-size:.72rem;color:#fff3e6}
+.h-classe{white-space:nowrap}
 .h-outils #etat-sauv{font-size:.75rem;color:#fff3e6}
 .h-outils .btn.primaire{padding:6px 12px;font-size:.78rem;margin-left:auto}
 .tab-scroll{overflow:auto;max-height:65vh}
@@ -63,7 +63,7 @@ td.c{width:56px;text-align:center}
 tfoot td{background:var(--sable);font-weight:800;text-align:center;padding:7px 5px;font-size:.85rem}
 tfoot td.libelle{text-align:left;padding-left:10px}
 tfoot tr.vege-tot td{background:var(--vert-ligne);color:var(--vert-fonce)}
-.legende{margin-top:10px;font-size:.76rem;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
+.legende{display:none}
 .btn{border:none;border-radius:11px;padding:10px 15px;font-weight:800;cursor:pointer;font-size:.88rem}
 .btn.primaire{background:linear-gradient(120deg,#f5a623,#ef7d3b);color:#fff}
 .btn.ghost{background:var(--sable);color:#a4552f}
@@ -94,14 +94,14 @@ table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
   .onglets.visible{display:none}
   .btn-dup{padding:2px 4px;font-size:.68rem}
   td.c{width:50px}
-  .tab-scroll{max-height:calc(100dvh - 215px)}
+  .tab-scroll{max-height:calc(100dvh - 185px)}
 }
 </style>
 </head>
 <body>
 <header>
   <div class="h-haut">
-    <h1>🍽️ Cantine · Françoise d'Amboise</h1>
+    <h1>🍽️ Cantine <span class="h-classe" id="h-classe"></span></h1>
     <div class="onglets" id="onglets">
       <button id="tab-planning" class="actif">Planning</button>
       <button id="tab-recap">Vue globale</button>
@@ -109,7 +109,7 @@ table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
     <div class="who" id="userbox" style="display:none"><b id="who"></b><button id="btn-logout">déconnexion</button></div>
   </div>
   <div class="h-outils" id="h-outils">
-    <span class="legende">✓ inscrit · 🔵 ajouté / 🔴 retiré : non enregistré · 🥗 végé · 🟡 aujourd'hui</span>
+    <span class="badge-demo" id="badge-demo" style="display:none">DONNÉES FICTIVES</span>
     <span id="etat-sauv"></span>
     <button class="btn primaire" id="btn-save">💾 Enregistrer</button>
   </div>
@@ -127,7 +127,7 @@ table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
 const CONFIG = {
   tenantId: "", clientId: "",
   sitePath: "ecbzh.sharepoint.com:/sites/FAVannes",
-  listeClasses:"Cantine Classes", listeEleves:"Cantine Élèves",
+  listeClasses:"Cantine Classes", listeEleves:"Cantine Élèves", listeEnseignants:"Cantine Enseignants",
   listeEvenements:"Cantine Événements", listeParametres:"Cantine Paramètres",
 };
 const JOURS_CANTINE = [1,2,4,5]; /* lun mar jeu ven */
@@ -135,7 +135,7 @@ const DEF_GROUPES_COUVERTS = "TPS·PS·MS:sans couteau;GS:entraînement;CP·CE1�
 const NB_JOURS = 8;
 
 let msalClient=null, modeDemo=false, compte=null;
-let classes=[], eleves=[], jours=[], groupesCouverts=[];
+let classes=[], eleves=[], jours=[], groupesCouverts=[], enseignants=[];
 let colonnes={}, listes={};
 let etatJours = {};       /* "nom|date" -> "inscrit"|"desinscrit" (état connu serveur) */
 let modifications = {};   /* "eleveId|date" -> "inscrit"|"desinscrit" (diff à enregistrer) */
@@ -183,9 +183,9 @@ async function chargerColonnes(nomListe){
 async function chargerTout(){
   if (modeDemo){ classes=DEMO.classes; eleves=DEMO.eleves; etatJours={}; groupesCouverts=parseGroupes(DEF_GROUPES_COUVERTS); return; }
   const d=await gfetch(SITE_URL()+"/lists"); for(const l of d.value) listes[l.displayName]=l.id;
-  const manq=[CONFIG.listeClasses,CONFIG.listeEleves,CONFIG.listeEvenements].filter(n=>!listes[n]);
+  const manq=[CONFIG.listeClasses,CONFIG.listeEleves,CONFIG.listeEvenements,CONFIG.listeEnseignants].filter(n=>!listes[n]);
   if (manq.length) throw new Error("Listes introuvables : "+manq.join(", "));
-  await Promise.all([chargerColonnes(CONFIG.listeClasses),chargerColonnes(CONFIG.listeEleves),chargerColonnes(CONFIG.listeEvenements)]);
+  await Promise.all([chargerColonnes(CONFIG.listeClasses),chargerColonnes(CONFIG.listeEleves),chargerColonnes(CONFIG.listeEvenements),chargerColonnes(CONFIG.listeEnseignants)]);
   const dc=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeClasses]+"/items?expand=fields&top=200");
   classes=dc.value.filter(i=>(i.fields["Actif"]??"Oui")!=="Non").map(i=>({id:i.id,nom:i.fields.Title})).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
   const de=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEleves]+"/items?expand=fields&top=500");
@@ -193,6 +193,12 @@ async function chargerTout(){
   eleves=de.value.map(i=>{const f=i.fields;
     return {id:String(i.id),nom:f.Title,niveau:f["Niveau"]||"",classeId:String(f[cCol+"LookupId"]??f[cCol+"Id"]??""),vege:(f["Vegetarien"]==="Oui"),actif:(f["Actif"]??"Oui")!=="Non"};
   }).filter(e=>e.actif&&e.nom).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  /* enseignants : Compte (email) -> Classe, pour la détection automatique */
+  const cEns=(colonnes[CONFIG.listeEnseignants]["Classe"]||"Classe");
+  const dn=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEnseignants]+"/items?expand=fields&top=100");
+  enseignants=dn.value.map(i=>{const f=i.fields;
+    return {nom:f.Title,compte:String(f["Compte"]||"").trim().toLowerCase(),classeId:String(f[cEns+"LookupId"]??f[cEns+"Id"]??""),actif:(f["Actif"]??"Oui")!=="Non"};
+  }).filter(t=>t.actif&&t.classeId&&t.compte);
   /* tous les événements, ordre de création = dernier gagne */
   const mapE=colonnes[CONFIG.listeEvenements];
   const dv=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEvenements]+"/items?expand=fields&top=999");
@@ -277,6 +283,7 @@ async function demarrer(){
   document.getElementById("onglets").classList.add("visible");
   document.getElementById("userbox").style.display="block";
   document.getElementById("h-outils").style.display="flex";
+  if (modeDemo) document.getElementById("badge-demo").style.display="inline-block";
   document.getElementById("who").textContent=compte?(compte.name||compte.username):"";
   document.getElementById("btn-logout").onclick=()=>{if(!modeDemo&&msalClient)msalClient.logout({account:compte});location.reload();};
   document.getElementById("tab-planning").onclick=()=>{etat.onglet="planning";onglets();};
@@ -292,26 +299,38 @@ async function demarrer(){
     $app.innerHTML='<div class="carte"><span class="spin"></span>Chargement des données…</div>';
     await chargerTout();
     jours=prochainsJours();
-    if(!etat.classeId&&classes.length) etat.classeId=classes[0].id;
+    if (modeDemo){ if(!etat.classeId&&classes.length) etat.classeId=classes[0].id; }
+    else{
+      const moi=String((compte&&compte.username)||"").toLowerCase();
+      const t=enseignants.find(x=>x.compte===moi);
+      etat.classeId=t?t.classeId:null;
+    }
     onglets();
   }catch(e){$app.innerHTML="";afficherErreur(e);}
 }
+function majHeaderClasse(){
+  const cls=classes.find(c=>String(c.id)===String(etat.classeId));
+  const el=document.getElementById("h-classe");
+  if (el) el.textContent=cls?(" · "+cls.nom):"";
+}
 function onglets(){
+  majHeaderClasse();
   document.getElementById("tab-planning").classList.toggle("actif",etat.onglet==="planning");
   document.getElementById("tab-recap").classList.toggle("actif",etat.onglet==="recap");
   if(etat.onglet==="planning") vuePlanning(); else vueRecap();
 }
 
 function vuePlanning(){
+  if (!classes.find(c=>String(c.id)===String(etat.classeId))){
+    const qui=(compte&&(compte.username||compte.name))||"?";
+    $app.innerHTML=`<div class="carte"><h2>Classe non reconnue</h2>
+      <p style="color:var(--muted);line-height:1.55;font-size:.9rem">Le compte <b>${qui}</b> n'est pas rattaché à une classe.<br>Renseignez la colonne « Compte » de la liste « ${CONFIG.listeEnseignants} » avec cette adresse e-mail, puis rechargez la page.</p></div>`;
+    return;
+  }
   const liste=elevesDeClasse(etat.classeId);
   const auj=iso(aujourdhui());
   $app.innerHTML=`
   <div class="carte">
-    <div class="barre">
-      <label style="font-weight:800">Classe</label>
-      <select id="in-classe">${classes.map(c=>`<option value="${c.id}" ${String(c.id)===String(etat.classeId)?"selected":""}>${c.nom}</option>`).join("")}</select>
-      ${modeDemo?'<span class="badge-demo">DONNÉES FICTIVES</span>':""}
-    </div>
     <div class="tab-scroll">
     <table>
       <thead><tr>
@@ -333,7 +352,6 @@ function vuePlanning(){
       </tfoot>
     </table></div>
   </div>`;
-  document.getElementById("in-classe").onchange=ev=>{etat.classeId=ev.target.value;vuePlanning();};
   document.querySelectorAll(".case").forEach(c=>c.onclick=()=>{
     const [eid,d]=c.dataset.k.split("|");
     const e=eleves.find(x=>x.id===eid); if(!e) return;
