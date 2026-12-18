@@ -21,7 +21,8 @@ header h1{font-size:1.05rem;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.15)}
 header .who{margin-left:auto;font-size:.82rem;color:#fff3e6;text-align:right}
 header .who b{color:#fff}
 header .who button{background:none;border:none;color:#fff3e6;text-decoration:underline;cursor:pointer;font-size:.78rem;margin-left:8px}
-.onglets{display:flex;gap:6px}
+.onglets{display:none;gap:6px}
+.onglets.visible{display:flex}
 .onglets button{background:rgba(255,255,255,.18);border:none;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:.82rem}
 .onglets button.actif{background:#fff;color:#c9553a}
 .wrap{max-width:1000px;margin:14px auto;padding:0 12px}
@@ -34,11 +35,12 @@ header .who button{background:none;border:none;color:#fff3e6;text-decoration:und
 table{border-collapse:separate;border-spacing:0;width:100%;background:var(--carte)}
 th,td{border-right:1px solid var(--bord);border-bottom:1px solid var(--bord);padding:0;text-align:left}
 thead th{position:sticky;top:0;background:var(--sable);padding:7px 5px;text-align:center;font-size:.8rem;z-index:5}
+thead th:first-child{left:0;z-index:6}
 thead th .num{display:block;font-size:1rem;font-weight:800;color:#c9553a}
 thead th.auph{background:var(--jaune)}
-.btn-dup{display:inline-block;margin-top:3px;font-size:.62rem;background:var(--sable);color:#a4552f;border-radius:6px;padding:1px 5px;cursor:pointer;font-weight:700;border:1px solid var(--bord)}
+.btn-dup{display:inline-block;margin-left:2px;font-size:.72rem;line-height:1;background:var(--sable);color:#a4552f;border-radius:6px;padding:3px 6px;cursor:pointer;font-weight:700;border:1px solid var(--bord);vertical-align:middle}
 .btn-dup:hover{background:var(--corail);color:#fff}
-tbody td.nom{padding:8px 10px;font-size:.92rem;white-space:nowrap}
+tbody td.nom{padding:8px 10px;font-size:.92rem;white-space:nowrap;position:sticky;left:0;background:var(--carte);z-index:2}
 tbody tr.vege td{background:var(--vert-ligne)}
 tbody tr.vege td.nom{border-left:4px solid var(--vert)}
 tbody td.niveau{padding:8px 4px;font-size:.72rem;color:var(--muted);text-align:center}
@@ -84,13 +86,15 @@ table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
   td.c{width:42px}
   tbody td.nom{font-size:.78rem}
   thead th{font-size:.62rem}
+  .onglets.visible{display:none}
+  .btn-dup{padding:2px 4px;font-size:.68rem}
 }
 </style>
 </head>
 <body>
 <header>
   <h1>🍽️ Cantine · Françoise d'Amboise</h1>
-  <div class="onglets" id="onglets" style="display:none">
+  <div class="onglets" id="onglets">
     <button id="tab-planning" class="actif">Planning</button>
     <button id="tab-recap">Vue globale</button>
   </div>
@@ -256,7 +260,7 @@ function majEtat(){ const n=Object.keys(modifications).length;
   const el=document.getElementById("etat-sauv"); if(el) el.textContent=n?("⚠️ "+n+" modification"+(n>1?"s":"")+" non enregistrée"+(n>1?"s":"")):"Tout est enregistré."; }
 
 async function demarrer(){
-  document.getElementById("onglets").style.display="flex";
+  document.getElementById("onglets").classList.add("visible");
   document.getElementById("userbox").style.display="block";
   document.getElementById("who").textContent=compte?(compte.name||compte.username):"";
   document.getElementById("btn-logout").onclick=()=>{if(!modeDemo&&msalClient)msalClient.logout({account:compte});location.reload();};
@@ -290,7 +294,7 @@ function vuePlanning(){
     <table>
       <thead><tr>
         <th style="text-align:left;padding-left:10px">Élève</th>
-        ${jours.map(d=>{const di=iso(d);return `<th class="${di===auj?"auph":""}"><span class="num">${d.getDate()}</span>${libJour(d)}<br><span class="btn-dup" data-dup="${di}">⧉ jour -1</span></th>`}).join("")}
+        ${jours.map(d=>{const di=iso(d);return `<th class="${di===auj?"auph":""}"><span class="num">${d.getDate()}</span>${libJour(d)} <span class="btn-dup" data-dup="${di}" title="Recopier le jour de cantine précédent">⧉</span></th>`}).join("")}
         <th></th>
       </tr></thead>
       <tbody>
