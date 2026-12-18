@@ -16,7 +16,7 @@
 }
 *{box-sizing:border-box;margin:0;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;color:var(--txt)}
 body{background:var(--creme);padding-bottom:50px}
-header{background:linear-gradient(120deg,#f5a623,#ef7d3b 60%,#e85d4a);padding:12px 18px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 10px rgba(232,93,74,.25);position:sticky;top:0;z-index:10}
+header{background:linear-gradient(120deg,#f5a623,#ef7d3b 60%,#e85d4a);padding:12px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;box-shadow:0 2px 10px rgba(232,93,74,.25);position:sticky;top:0;z-index:10}
 header h1{font-size:1.05rem;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.15)}
 header .who{margin-left:auto;font-size:.82rem;color:#fff3e6;text-align:right}
 header .who b{color:#fff}
@@ -25,6 +25,12 @@ header .who button{background:none;border:none;color:#fff3e6;text-decoration:und
 .onglets.visible{display:flex}
 .onglets button{background:rgba(255,255,255,.18);border:none;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:.82rem}
 .onglets button.actif{background:#fff;color:#c9553a}
+.h-haut{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+.h-outils{width:100%;display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.3)}
+.h-outils .legende{display:flex;gap:12px;flex-wrap:wrap;font-size:.72rem;color:#fff3e6}
+.h-outils #etat-sauv{font-size:.75rem;color:#fff3e6}
+.h-outils .btn.primaire{padding:6px 12px;font-size:.78rem;margin-left:auto}
+.tab-scroll{overflow:auto;max-height:65vh}
 .wrap{max-width:1000px;margin:14px auto;padding:0 12px}
 .carte{background:var(--carte);border:1px solid var(--bord);border-radius:18px;padding:18px;margin-bottom:14px}
 .carte h2{font-size:1rem;margin-bottom:12px;color:#c9553a}
@@ -83,22 +89,30 @@ table.recap td:first-child,table.recap th:first-child{text-align:left}
 table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
 @media (max-width:600px){
   .case{width:24px;height:24px;line-height:20px;border-radius:7px}
-  td.c{width:42px}
   tbody td.nom{font-size:.78rem}
   thead th{font-size:.62rem}
   .onglets.visible{display:none}
   .btn-dup{padding:2px 4px;font-size:.68rem}
+  td.c{width:50px}
+  .tab-scroll{max-height:calc(100dvh - 215px)}
 }
 </style>
 </head>
 <body>
 <header>
-  <h1>🍽️ Cantine · Françoise d'Amboise</h1>
-  <div class="onglets" id="onglets">
-    <button id="tab-planning" class="actif">Planning</button>
-    <button id="tab-recap">Vue globale</button>
+  <div class="h-haut">
+    <h1>🍽️ Cantine · Françoise d'Amboise</h1>
+    <div class="onglets" id="onglets">
+      <button id="tab-planning" class="actif">Planning</button>
+      <button id="tab-recap">Vue globale</button>
+    </div>
+    <div class="who" id="userbox" style="display:none"><b id="who"></b><button id="btn-logout">déconnexion</button></div>
   </div>
-  <div class="who" id="userbox" style="display:none"><b id="who"></b><button id="btn-logout">déconnexion</button></div>
+  <div class="h-outils" id="h-outils">
+    <span class="legende">✓ inscrit · 🔵 ajouté / 🔴 retiré : non enregistré · 🥗 végé · 🟡 aujourd'hui</span>
+    <span id="etat-sauv"></span>
+    <button class="btn primaire" id="btn-save">💾 Enregistrer</button>
+  </div>
 </header>
 <div class="wrap" id="app"></div>
 
@@ -262,10 +276,18 @@ function majEtat(){ const n=Object.keys(modifications).length;
 async function demarrer(){
   document.getElementById("onglets").classList.add("visible");
   document.getElementById("userbox").style.display="block";
+  document.getElementById("h-outils").style.display="flex";
   document.getElementById("who").textContent=compte?(compte.name||compte.username):"";
   document.getElementById("btn-logout").onclick=()=>{if(!modeDemo&&msalClient)msalClient.logout({account:compte});location.reload();};
   document.getElementById("tab-planning").onclick=()=>{etat.onglet="planning";onglets();};
   document.getElementById("tab-recap").onclick=()=>{etat.onglet="recap";onglets();};
+  document.getElementById("btn-save").onclick=async ev=>{
+    const btn=ev.currentTarget;
+    btn.disabled=true;btn.innerHTML='<span class="spin"></span>Enregistrement…';
+    try{await enregistrer();}catch(e){afficherErreur(e);}
+    btn.textContent="💾 Enregistrer";btn.disabled=false;
+    onglets();
+  };
   try{
     $app.innerHTML='<div class="carte"><span class="spin"></span>Chargement des données…</div>';
     await chargerTout();
@@ -290,7 +312,7 @@ function vuePlanning(){
       <select id="in-classe">${classes.map(c=>`<option value="${c.id}" ${String(c.id)===String(etat.classeId)?"selected":""}>${c.nom}</option>`).join("")}</select>
       ${modeDemo?'<span class="badge-demo">DONNÉES FICTIVES</span>':""}
     </div>
-    <div style="overflow:auto;max-height:65vh">
+    <div class="tab-scroll">
     <table>
       <thead><tr>
         <th style="text-align:left;padding-left:10px">Élève</th>
@@ -310,15 +332,6 @@ function vuePlanning(){
         <tr class="vege-tot"><td class="libelle" colspan="${NB_JOURS+2}">dont végétariens</td></tr>
       </tfoot>
     </table></div>
-    <div class="legende">
-      <span>✓ inscrit</span><span style="color:#2563eb">case bleue : ajouté (non enregistré)</span>
-      <span style="color:#b91c1c">case rouge : retiré (non enregistré)</span>
-      <span>🥗 végétarien</span><span>jaune = aujourd'hui</span>
-    </div>
-    <div class="bas-page">
-      <span id="etat-sauv"></span>
-      <button class="btn primaire" id="btn-save">💾 Enregistrer</button>
-    </div>
   </div>`;
   document.getElementById("in-classe").onchange=ev=>{etat.classeId=ev.target.value;vuePlanning();};
   document.querySelectorAll(".case").forEach(c=>c.onclick=()=>{
@@ -328,11 +341,6 @@ function vuePlanning(){
   });
   document.querySelectorAll("[data-dup]").forEach(b=>b.onclick=()=>copierVeille(b.dataset.dup));
   document.querySelectorAll("[data-2sem]").forEach(b=>b.onclick=()=>deuxSemaines(b.dataset["2sem"]));
-  document.getElementById("btn-save").onclick=async ev=>{
-    const btn=ev.target;btn.disabled=true;btn.innerHTML='<span class="spin"></span>Enregistrement…';
-    try{await enregistrer();vuePlanning();}
-    catch(e){btn.textContent="💾 Enregistrer";btn.disabled=false;afficherErreur(e);}
-  };
   majTotaux();majEtat();
 }
 function majTotaux(){
