@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Cantine - École Françoise d'Amboise</title>
+<!-- En production, ajouter dans le <head> : -->
+<!-- <script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script> -->
+<style>
+:root{
+  --soleil1:#f5a623; --soleil2:#ef7d3b; --corail:#e85d4a;
+  --creme:#fdf6ee; --carte:#fffdf9; --sable:#f3e3d3;
+  --vert:#2e8b57; --vert-ligne:#e3f2e8; --vert-fonce:#1f6b41;
+  --bord:#e9d9c6; --txt:#3a2e26; --muted:#8a7767; --jaune:#fdf3d0;
+  --rouge:#c0392b;
+}
+*{box-sizing:border-box;margin:0;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;color:var(--txt)}
+body{background:var(--creme);padding-bottom:50px}
+header{background:linear-gradient(120deg,#f5a623,#ef7d3b 60%,#e85d4a);padding:12px 18px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 10px rgba(232,93,74,.25);position:sticky;top:0;z-index:10}
+header h1{font-size:1.05rem;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.15)}
+header .who{margin-left:auto;font-size:.82rem;color:#fff3e6;text-align:right}
+header .who b{color:#fff}
+header .who button{background:none;border:none;color:#fff3e6;text-decoration:underline;cursor:pointer;font-size:.78rem;margin-left:8px}
+.onglets{display:flex;gap:6px}
+.onglets button{background:rgba(255,255,255,.18);border:none;color:#fff;padding:7px 13px;border-radius:9px;cursor:pointer;font-weight:700;font-size:.82rem}
+.onglets button.actif{background:#fff;color:#c9553a}
+.wrap{max-width:1000px;margin:14px auto;padding:0 12px}
+.carte{background:var(--carte);border:1px solid var(--bord);border-radius:18px;padding:18px;margin-bottom:14px}
+.carte h2{font-size:1rem;margin-bottom:12px;color:#c9553a}
+.barre{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.barre select{padding:8px 10px;font-size:.95rem;border:2px solid var(--bord);border-radius:10px;background:#fff}
+.badge-demo{background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:4px 10px;border-radius:999px;font-size:.75rem;font-weight:700}
+.badge-err{background:#fdecea;border:1px solid var(--rouge);color:#991b1b;padding:10px 14px;border-radius:12px;font-size:.88rem;margin-bottom:12px;white-space:pre-wrap}
+table{border-collapse:separate;border-spacing:0;width:100%;background:var(--carte)}
+th,td{border-right:1px solid var(--bord);border-bottom:1px solid var(--bord);padding:0;text-align:left}
+thead th{position:sticky;top:0;background:var(--sable);padding:7px 5px;text-align:center;font-size:.8rem;z-index:5}
+thead th .num{display:block;font-size:1rem;font-weight:800;color:#c9553a}
+thead th.auph{background:var(--jaune)}
+.btn-dup{display:inline-block;margin-top:3px;font-size:.62rem;background:var(--sable);color:#a4552f;border-radius:6px;padding:1px 5px;cursor:pointer;font-weight:700;border:1px solid var(--bord)}
+.btn-dup:hover{background:var(--corail);color:#fff}
+tbody td.nom{padding:8px 10px;font-size:.92rem;white-space:nowrap}
+tbody tr.vege td{background:var(--vert-ligne)}
+tbody tr.vege td.nom{border-left:4px solid var(--vert)}
+tbody td.niveau{padding:8px 4px;font-size:.72rem;color:var(--muted);text-align:center}
+td.c{width:56px;text-align:center}
+.case{display:inline-block;width:30px;height:30px;margin:4px 0;border:2px solid #d9c3a8;border-radius:9px;cursor:pointer;background:#fff;line-height:26px;font-size:1rem;color:transparent}
+.case:hover{border-color:var(--corail)}
+.case.on{background:var(--vert);border-color:var(--vert);color:#fff}
+.case.on::after{content:"✓";font-weight:800}
+.case.modif.on{background:linear-gradient(120deg,#2563eb,#1e40af);border-color:#1e40af}
+.case.modif:not(.on){border-color:#b91c1c;background:#fdecea;box-shadow:inset 0 0 0 3px rgba(185,28,28,.3)}
+.btn-2sem{font-size:.6rem;background:var(--sable);color:#a4552f;border:1px solid var(--bord);border-radius:6px;padding:2px 5px;cursor:pointer;font-weight:800}
+.btn-2sem:hover{background:var(--vert);color:#fff}
+.vege-badge{font-size:.64rem;background:#d9efe1;color:#1f6b41;border:1px solid #a9d5bb;border-radius:8px;padding:0 6px;font-weight:700;margin-left:6px;vertical-align:middle}
+tfoot td{background:var(--sable);font-weight:800;text-align:center;padding:7px 5px;font-size:.85rem}
+tfoot td.libelle{text-align:left;padding-left:10px}
+tfoot tr.vege-tot td{background:var(--vert-ligne);color:var(--vert-fonce)}
+.legende{margin-top:10px;font-size:.76rem;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
+.btn{border:none;border-radius:11px;padding:10px 15px;font-weight:800;cursor:pointer;font-size:.88rem}
+.btn.primaire{background:linear-gradient(120deg,#f5a623,#ef7d3b);color:#fff}
+.btn.ghost{background:var(--sable);color:#a4552f}
+.bas-page{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+#etat-sauv{font-size:.85rem;color:var(--muted)}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid #d9c3a8;border-top-color:var(--corail);border-radius:50%;animation:rot .7s linear infinite;vertical-align:-3px;margin-right:6px}
+@keyframes rot{to{transform:rotate(1turn)}}
+.connexion{max-width:480px;margin:40px auto 0;background:var(--carte);border:1px solid var(--bord);border-radius:22px;padding:30px 26px;text-align:center;box-shadow:0 10px 30px rgba(232,93,74,.15)}
+.connexion .rond{width:74px;height:74px;margin:0 auto 12px;border-radius:50%;background:linear-gradient(120deg,#f5a623,#e85d4a);display:flex;align-items:center;justify-content:center;font-size:2.2rem;box-shadow:0 6px 16px rgba(232,93,74,.3)}
+.connexion h2{color:#c9553a;font-size:1.2rem;margin-bottom:6px}
+.connexion p{color:var(--muted);font-size:.88rem;margin-bottom:14px;line-height:1.45}
+.couverts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.couvert{border-radius:14px;padding:14px 10px;text-align:center;border:1px solid var(--bord);background:#fdf4e3}
+.couvert .v{font-size:2rem;font-weight:800;display:block}
+.couvert .l{font-size:.8rem;display:block;font-weight:700;margin-top:2px}
+.couvert small{display:block;font-size:.7rem;margin-top:4px;color:var(--muted)}
+.total-jour{margin-top:10px;text-align:center;font-size:.95rem;color:var(--muted)}
+.total-jour b{color:#c9553a;font-size:1.3rem}
+table.recap{margin-top:14px;font-size:.92rem}
+table.recap th,table.recap td{padding:8px 10px;text-align:center}
+table.recap th{font-size:.76rem;color:#6e5a48}
+table.recap td:first-child,table.recap th:first-child{text-align:left}
+table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
+@media (max-width:600px){
+  .case{width:24px;height:24px;line-height:20px;border-radius:7px}
+  td.c{width:42px}
+  tbody td.nom{font-size:.78rem}
+  thead th{font-size:.62rem}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>🍽️ Cantine · Françoise d'Amboise</h1>
+  <div class="onglets" id="onglets" style="display:none">
+    <button id="tab-planning" class="actif">Planning</button>
+    <button id="tab-recap">Vue globale</button>
+  </div>
+  <div class="who" id="userbox" style="display:none"><b id="who"></b><button id="btn-logout">déconnexion</button></div>
+</header>
+<div class="wrap" id="app"></div>
+
+<script>
+/* ================================================================
+   CANTINE OGEC - École Françoise d'Amboise, Vannes
+   Site statique + Microsoft Graph + authentification M365 (MSAL)
+   Charte visuelle et logique métier reprises de la V3.
+   MODE RÉEL : hébergée avec CDN MSAL + CONFIG renseignée.
+   MODE DÉMO : MSAL indisponible → données fictives, rien n'écrit.
+   ================================================================ */
+const CONFIG = {
+  tenantId: "", clientId: "",
+  sitePath: "ecbzh.sharepoint.com:/sites/FAVannes",
+  listeClasses:"Cantine Classes", listeEleves:"Cantine Élèves",
+  listeEvenements:"Cantine Événements", listeParametres:"Cantine Paramètres",
+};
+const JOURS_CANTINE = [1,2,4,5]; /* lun mar jeu ven */
+const DEF_GROUPES_COUVERTS = "TPS·PS·MS:sans couteau;GS:entraînement;CP·CE1·CE2·CM1·CM2:avec couteau";
+const NB_JOURS = 8;
+
+let msalClient=null, modeDemo=false, compte=null;
+let classes=[], eleves=[], jours=[], groupesCouverts=[];
+let colonnes={}, listes={};
+let etatJours = {};       /* "nom|date" -> "inscrit"|"desinscrit" (état connu serveur) */
+let modifications = {};   /* "eleveId|date" -> "inscrit"|"desinscrit" (diff à enregistrer) */
+let etat = { classeId:null, onglet:"planning" };
+const $app = document.getElementById("app");
+
+/* ---------- 1. MSAL ---------- */
+async function initAuth(){
+  if (typeof msal === "undefined" || !CONFIG.clientId){ modeDemo = true; return; }
+  msalClient = new msal.PublicClientApplication({
+    auth:{ clientId: CONFIG.clientId,
+           authority: "https://login.microsoftonline.com/" + CONFIG.tenantId,
+           redirectUri: location.origin + location.pathname },
+    cache:{ cacheLocation:"localStorage" }});
+  const r = await msalClient.handleRedirectPromise();
+  if (r) compte = r.account;
+  if (!compte){ const a = msalClient.getAllAccounts(); if (a.length) compte = a[0]; }
+}
+async function connexion(){
+  if (modeDemo){ compte={name:"Mode démo"}; return; }
+  if (!compte){ await msalClient.loginPopup({scopes:["User.Read","Sites.ReadWrite.All"]}); compte = msalClient.getAllAccounts()[0]; }
+}
+async function getToken(){
+  if (modeDemo) return "DEMO";
+  const req={scopes:["User.Read","Sites.ReadWrite.All"],account:compte};
+  try{ return (await msalClient.acquireTokenSilent(req)).accessToken; }
+  catch(e){ return (await msalClient.acquireTokenPopup(req)).accessToken; }
+}
+
+/* ---------- 2. Graph ---------- */
+const SITE_URL = () => "https://graph.microsoft.com/v1.0/sites/" + CONFIG.sitePath;
+async function gfetch(url,opts){
+  opts=opts||{};
+  opts.headers=Object.assign({"Content-Type":"application/json",Authorization:"Bearer "+await getToken()},opts.headers||{});
+  const r=await fetch(url,opts);
+  if(!r.ok){ let d="";try{d=JSON.stringify(await r.json());}catch(e){} throw new Error("Erreur Graph ("+r.status+") : "+d); }
+  return r.json();
+}
+async function chargerColonnes(nomListe){
+  if (modeDemo) return;
+  const cols=await gfetch(SITE_URL()+"/lists/"+listes[nomListe]+"/columns");
+  const map={}; for(const c of cols.value) map[c.displayName]=c.name;
+  colonnes[nomListe]=map;
+}
+async function chargerTout(){
+  if (modeDemo){ classes=DEMO.classes; eleves=DEMO.eleves; etatJours={}; groupesCouverts=parseGroupes(DEF_GROUPES_COUVERTS); return; }
+  const d=await gfetch(SITE_URL()+"/lists"); for(const l of d.value) listes[l.displayName]=l.id;
+  const manq=[CONFIG.listeClasses,CONFIG.listeEleves,CONFIG.listeEvenements].filter(n=>!listes[n]);
+  if (manq.length) throw new Error("Listes introuvables : "+manq.join(", "));
+  await Promise.all([chargerColonnes(CONFIG.listeClasses),chargerColonnes(CONFIG.listeEleves),chargerColonnes(CONFIG.listeEvenements)]);
+  const dc=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeClasses]+"/items?expand=fields&top=200");
+  classes=dc.value.filter(i=>(i.fields["Actif"]??"Oui")!=="Non").map(i=>({id:i.id,nom:i.fields.Title})).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  const de=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEleves]+"/items?expand=fields&top=500");
+  const cCol=(colonnes[CONFIG.listeEleves]["Classe"]||"Classe");
+  eleves=de.value.map(i=>{const f=i.fields;
+    return {id:String(i.id),nom:f.Title,niveau:f["Niveau"]||"",classeId:String(f[cCol+"LookupId"]??f[cCol+"Id"]??""),vege:(f["Vegetarien"]==="Oui"),actif:(f["Actif"]??"Oui")!=="Non"};
+  }).filter(e=>e.actif&&e.nom).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  /* tous les événements, ordre de création = dernier gagne */
+  const mapE=colonnes[CONFIG.listeEvenements];
+  const dv=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEvenements]+"/items?expand=fields&top=999");
+  for(const i of dv.value){ const f=i.fields;
+    const dRaw=f[mapE["DateRepas"]]||f["DateRepas"]; if(!dRaw) continue;
+    const nom=f[mapE["Élève"]]||f.Title;
+    etatJours[nom+"|"+dRaw.slice(0,10)]=f[mapE["Action"]]||f["Action"];
+  }
+  /* groupes de couverts depuis Paramètres (best effort) */
+  groupesCouverts=parseGroupes(DEF_GROUPES_COUVERTS);
+  try{
+    if (listes[CONFIG.listeParametres]){
+      await chargerColonnes(CONFIG.listeParametres);
+      const mp=colonnes[CONFIG.listeParametres];
+      const dp=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeParametres]+"/items?expand=fields&top=5");
+      if (dp.value.length){ const g=dp.value[0].fields[mp["GroupesCouverts"]]; if (g) groupesCouverts=parseGroupes(g); }
+    }
+  }catch(e){ /* valeurs par défaut conservées */ }
+}
+function parseGroupes(s){
+  return s.split(";").filter(Boolean).map(p=>{const [nv,lib]=p.split(":");return {niveaux:nv.split("·").map(x=>x.trim()),libelle:(lib||"").trim()};});
+}
+function groupeDe(niveau){ for(const g of groupesCouverts) if (g.niveaux.includes(niveau)) return g.libelle; return "autre"; }
+
+/* ---------- 3. Écriture ---------- */
+async function enregistrer(){
+  const ids=Object.keys(modifications);
+  if (!ids.length) return;
+  if (modeDemo){ for(const k of ids){ const [eid,d]=k.split("|"); const e=eleves.find(x=>x.id===eid); if(e) etatJours[e.nom+"|"+d]=modifications[k]; } modifications={}; return; }
+  const map=colonnes[CONFIG.listeEvenements];
+  const nomClasse=(classes.find(c=>String(c.id)===String(etat.classeId))||{}).nom||"";
+  for(const k of ids){
+    const [eid,d]=k.split("|");
+    const e=eleves.find(x=>x.id===eid)||{};
+    const champs={};
+    champs[map["Élève"]||"Title"]=e.nom||"";
+    champs[map["Classe"]]=nomClasse;
+    champs[map["DateRepas"]]=d;
+    champs[map["Action"]]=modifications[k];
+    champs[map["Source"]]="App web";
+    await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEvenements]+"/items",{method:"POST",body:JSON.stringify({fields:champs})});
+    etatJours[(e.nom||"")+"|"+d]=modifications[k];
+  }
+  modifications={};
+}
+
+/* ---------- 4. Jours et état ---------- */
+function estJourCantine(d){ return JOURS_CANTINE.includes(d.getDay()); }
+function aujourdhui(){ const d=new Date(); d.setHours(0,0,0,0); return d; }
+function prochainsJours(){ const t=[],d=aujourdhui(); while(t.length<NB_JOURS){ if(estJourCantine(d)) t.push(new Date(d)); d.setDate(d.getDate()+1);} return t; }
+function iso(d){ return d.toISOString().slice(0,10); }
+const J_NOM=["dim","lun","mar","mer","jeu","ven","sam"];
+const M_NOM=["janv","févr","mars","avr","mai","juin","juil","août","sept","oct","nov","déc"];
+function libJour(d){ return J_NOM[d.getDay()]+" "+d.getDate()+" "+M_NOM[d.getMonth()]; }
+function etatServeur(nom,d){ const a=etatJours[nom+"|"+d]; return a?a==="inscrit":true; }   /* défaut : inscrit */
+function cocher(eid,nom,d,on){ /* met à jour l'affichage + la diff */
+  const k=eid+"|"+d;
+  const srv=etatServeur(nom,d);
+  if (on===srv) delete modifications[k]; else modifications[k]=on?"inscrit":"desinscrit";
+  const caseEl=document.querySelector('.case[data-k="'+k+'"]');
+  if (caseEl){ const now=on&&modifications[k]; caseEl.classList.toggle("on",on); caseEl.classList.toggle("modif",!!modifications[k]); }
+  majTotaux(); majEtat();
+}
+function mange(e,d){ const m=modifications[e.id+"|"+d]; if (m) return m==="inscrit"; return etatServeur(e.nom,d); }
+function elevesDeClasse(id){ return eleves.filter(e=>String(e.classeId)===String(id)); }
+
+/* ---------- 5. Interface ---------- */
+function ecranConnexion(){
+  $app.innerHTML=`<div class="connexion">
+    <div class="rond">🍽️</div>
+    <h2>${modeDemo?"Mode démo":"Cantine scolaire"}</h2>
+    <p>${modeDemo?"Prévisualisation sans connexion : données d'exemple fictives, rien n'est enregistré.":"Connectez-vous avec votre compte de l'école."}</p>
+    ${modeDemo?'<span class="badge-demo">DONNÉES FICTIVES</span><br><br>':""}
+    <button class="btn primaire" id="btn-login" style="width:100%">${modeDemo?"Entrer en mode démo":"Se connecter"}</button></div>`;
+  document.getElementById("btn-login").onclick=async()=>{try{await connexion();await demarrer();}catch(e){afficherErreur(e);}};
+}
+function afficherErreur(e){ const b=document.createElement("div");b.className="badge-err";b.textContent="⚠️ "+(e&&e.message?e.message:e);$app.prepend(b); }
+function majEtat(){ const n=Object.keys(modifications).length;
+  const el=document.getElementById("etat-sauv"); if(el) el.textContent=n?("⚠️ "+n+" modification"+(n>1?"s":"")+" non enregistrée"+(n>1?"s":"")):"Tout est enregistré."; }
+
+async function demarrer(){
+  document.getElementById("onglets").style.display="flex";
+  document.getElementById("userbox").style.display="block";
+  document.getElementById("who").textContent=compte?(compte.name||compte.username):"";
+  document.getElementById("btn-logout").onclick=()=>{if(!modeDemo&&msalClient)msalClient.logout({account:compte});location.reload();};
+  document.getElementById("tab-planning").onclick=()=>{etat.onglet="planning";onglets();};
+  document.getElementById("tab-recap").onclick=()=>{etat.onglet="recap";onglets();};
+  try{
+    $app.innerHTML='<div class="carte"><span class="spin"></span>Chargement des données…</div>';
+    await chargerTout();
+    jours=prochainsJours();
+    if(!etat.classeId&&classes.length) etat.classeId=classes[0].id;
+    onglets();
+  }catch(e){$app.innerHTML="";afficherErreur(e);}
+}
+function onglets(){
+  document.getElementById("tab-planning").classList.toggle("actif",etat.onglet==="planning");
+  document.getElementById("tab-recap").classList.toggle("actif",etat.onglet==="recap");
+  if(etat.onglet==="planning") vuePlanning(); else vueRecap();
+}
+
+function vuePlanning(){
+  const liste=elevesDeClasse(etat.classeId);
+  const auj=iso(aujourdhui());
+  $app.innerHTML=`
+  <div class="carte">
+    <div class="barre">
+      <label style="font-weight:800">Classe</label>
+      <select id="in-classe">${classes.map(c=>`<option value="${c.id}" ${String(c.id)===String(etat.classeId)?"selected":""}>${c.nom}</option>`).join("")}</select>
+      ${modeDemo?'<span class="badge-demo">DONNÉES FICTIVES</span>':""}
+    </div>
+    <div style="overflow:auto;max-height:65vh">
+    <table>
+      <thead><tr>
+        <th style="text-align:left;padding-left:10px">Élève</th>
+        ${jours.map(d=>{const di=iso(d);return `<th class="${di===auj?"auph":""}"><span class="num">${d.getDate()}</span>${libJour(d)}<br><span class="btn-dup" data-dup="${di}">⧉ jour -1</span></th>`}).join("")}
+        <th></th>
+      </tr></thead>
+      <tbody>
+      ${liste.map(e=>`<tr class="${e.vege?"vege":""}">
+        <td class="nom">${e.nom}${e.vege?'<span class="vege-badge">VÉGÉ</span>':""}</td>
+        ${jours.map(d=>{const di=iso(d);const on=mange(e,di);const m=!!modifications[e.id+"|"+di];
+          return `<td class="c"><span class="case ${on?"on":""} ${m?"modif":""}" data-k="${e.id}|${di}"></span></td>`}).join("")}
+        <td class="c"><button class="btn-2sem" data-2sem="${e.id}">🗓✓ 2 sem.</button></td>
+      </tr>`).join("")}
+      </tbody>
+      <tfoot>
+        <tr><td class="libelle" colspan="${NB_JOURS+2}">Repas inscrits</td></tr>
+        <tr class="vege-tot"><td class="libelle" colspan="${NB_JOURS+2}">dont végétariens</td></tr>
+      </tfoot>
+    </table></div>
+    <div class="legende">
+      <span>✓ inscrit</span><span style="color:#2563eb">case bleue : ajouté (non enregistré)</span>
+      <span style="color:#b91c1c">case rouge : retiré (non enregistré)</span>
+      <span>🥗 végétarien</span><span>jaune = aujourd'hui</span>
+    </div>
+    <div class="bas-page">
+      <span id="etat-sauv"></span>
+      <button class="btn primaire" id="btn-save">💾 Enregistrer</button>
+    </div>
+  </div>`;
+  document.getElementById("in-classe").onchange=ev=>{etat.classeId=ev.target.value;vuePlanning();};
+  document.querySelectorAll(".case").forEach(c=>c.onclick=()=>{
+    const [eid,d]=c.dataset.k.split("|");
+    const e=eleves.find(x=>x.id===eid); if(!e) return;
+    cocher(eid,e.nom,d,!mange(e,d));
+  });
+  document.querySelectorAll("[data-dup]").forEach(b=>b.onclick=()=>copierVeille(b.dataset.dup));
+  document.querySelectorAll("[data-2sem]").forEach(b=>b.onclick=()=>deuxSemaines(b.dataset["2sem"]));
+  document.getElementById("btn-save").onclick=async ev=>{
+    const btn=ev.target;btn.disabled=true;btn.innerHTML='<span class="spin"></span>Enregistrement…';
+    try{await enregistrer();vuePlanning();}
+    catch(e){btn.textContent="💾 Enregistrer";btn.disabled=false;afficherErreur(e);}
+  };
+  majTotaux();majEtat();
+}
+function majTotaux(){
+  const liste=elevesDeClasse(etat.classeId);
+  const rows=document.querySelectorAll("tfoot tr");
+  if(rows.length<2) return;
+  const cells1=rows[0].querySelectorAll("td"),cells2=rows[1].querySelectorAll("td");
+  /* recréer les cellules si colspan initial */
+  if(cells1.length<2){ rows[0].innerHTML='<td class="libelle">Repas inscrits</td>'+jours.map(()=>"<td></td>").join("")+"<td></td>";
+                      rows[1].innerHTML='<td class="libelle">dont végétariens</td>'+jours.map(()=>"<td></td>").join("")+"<td></td>"; }
+  jours.forEach((d,i)=>{ const di=iso(d);
+    const n=liste.filter(e=>mange(e,di)).length;
+    const v=liste.filter(e=>mange(e,di)&&e.vege).length;
+    rows[0].querySelectorAll("td")[i+1].textContent=n;
+    rows[1].querySelectorAll("td")[i+1].textContent=v;
+  });
+}
+/* Recopier la veille cantine sur le jour ciblé (présents ET absents) */
+function copierVeille(cible){
+  const t=new Date(cible+"T00:00:00"); const p=new Date(t);
+  do{ p.setDate(p.getDate()-1);}while(!estJourCantine(p));
+  const pi=iso(p), liste=elevesDeClasse(etat.classeId);
+  let n=0;
+  for(const e of liste){ const src=mange(e,pi); if(src!==mange(e,cible)){ cocher(e.id,e.nom,cible,src); n++; } }
+  notif(n?("⧉ "+n+" modification(s) recopiée(s) du "+libJour(p)):"⧉ Rien à recopier (état identique à la veille)");
+}
+function deuxSemaines(eid){
+  const e=eleves.find(x=>x.id===eid); if(!e) return;
+  let n=0;
+  for(const d of jours){ const di=iso(d); if(!mange(e,di)){ cocher(eid,e.nom,di,true); n++; } }
+  notif(n?("🗓 "+e.nom+" inscrit sur "+n+" jour(s)"):"🗓 Déjà inscrit partout");
+}
+let notifTimer=null;
+function notif(msg){
+  let el=document.getElementById("notif");
+  if(!el){ el=document.createElement("div");el.id="notif";
+    el.style.cssText="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1f6b41;color:#fff;padding:9px 18px;border-radius:10px;font-size:.85rem;box-shadow:0 6px 16px rgba(0,0,0,.25);z-index:60;max-width:90%";
+    document.body.appendChild(el); }
+  el.textContent=msg;el.style.display="block";
+  clearTimeout(notifTimer);notifTimer=setTimeout(()=>el.style.display="none",3500);
+}
+
+function vueRecap(){
+  const auj=iso(aujourdhui());
+  const listeActifs=eleves;
+  const cartes=groupesCouverts.map(g=>{
+    const le=listeActifs.filter(e=>g.niveaux.includes(e.niveau));
+    const n=le.filter(e=>mange(e,auj)).length;
+    const v=le.filter(e=>mange(e,auj)&&e.vege).length;
+    return `<div class="couvert"><span class="v">${n}</span><span class="l">${g.libelle}</span><small>${g.niveaux.join(" · ")} — dont ${v} végé</small></div>`;
+  }).join("");
+  const nT=listeActifs.filter(e=>mange(e,auj)).length;
+  const vT=listeActifs.filter(e=>mange(e,auj)&&e.vege).length;
+  const lignes=classes.map(c=>{
+    const le=elevesDeClasse(c.id);
+    const n=le.filter(e=>mange(e,auj)).length;
+    return `<tr><td>${c.nom}</td><td>${le.length}</td><td><b>${n}</b></td><td>${le.filter(e=>mange(e,auj)&&e.vege).length}</td><td>${le.length-n}</td></tr>`;
+  }).join("");
+  $app.innerHTML=`
+  <div class="carte"><h2>Repas du ${libJour(aujourdhui())}</h2>
+    <div class="couverts">${cartes}</div>
+    <div class="total-jour"><b>${nT}</b> repas : ${nT-vT} non végétariens · ${vT} végétariens</div>
+  </div>
+  <div class="carte"><h2>Par classe (aujourd'hui)</h2>
+    <table class="recap">
+      <thead><tr><th>Classe</th><th>Actifs</th><th>Couverts</th><th>Végé</th><th>Absents</th></tr></thead>
+      <tbody>${lignes}
+        <tr class="tot-ligne"><td>TOTAL</td><td>${listeActifs.length}</td><td>${nT}</td><td>${vT}</td><td>${listeActifs.length-nT}</td></tr>
+      </tbody>
+    </table>
+  </div>`;
+}
+
+/* ---------- 6. Démo (fictive) ---------- */
+const DEMO={
+  classes:[{id:"1",nom:"TPS/PS/MS Moineaux"},{id:"4",nom:"CP"},{id:"8",nom:"CE2/CM1"}],
+  eleves:[
+    {id:"e1",nom:"Élève Exemple 1",niveau:"PS",classeId:"1",vege:false},
+    {id:"e2",nom:"Élève Exemple 2",niveau:"MS",classeId:"1",vege:true},
+    {id:"e3",nom:"Élève Exemple 3",niveau:"TPS",classeId:"1",vege:false},
+    {id:"e4",nom:"Élève Exemple 4",niveau:"CP",classeId:"4",vege:false},
+    {id:"e5",nom:"Élève Exemple 5",niveau:"CE2",classeId:"8",vege:true},
+  ],
+};
+
+/* ---------- 7. Démarrage ---------- */
+(async()=>{try{await initAuth();if(!compte)ecranConnexion();else await demarrer();}catch(e){$app.innerHTML="";afficherErreur(e);}})();
+</script>
+</body>
+</html>
