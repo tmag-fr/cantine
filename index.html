@@ -313,6 +313,22 @@ function cocher(eid,nom,d,on){ /* met à jour l'affichage + la diff */
 }
 function mange(e,d){ const m=modifications[e.id+"|"+d]; if (m) return m==="inscrit"; return etatServeur(e.nom,d); }
 function elevesDeClasse(id){ return eleves.filter(e=>String(e.classeId)===String(id)&&e.actif); }
+function cleSaisie(nom,classe){ return String(nom||"")+"|"+String(classe||""); }
+/* Dernier événement enregistré aujourd'hui pour le repas du jour, par élève et classe. */
+function derniersAuj(date=iso(aujourdhui())){
+  const resultat=new Map();
+  const tries=journal.filter(j=>j.date===date&&String(j.created||"").slice(0,10)===date)
+    .sort((a,b)=>String(b.created||"").localeCompare(String(a.created||"")));
+  for(const j of tries){
+    const cle=cleSaisie(j.eleve,j.classe);
+    if(!resultat.has(cle)) resultat.set(cle,j);
+  }
+  return resultat;
+}
+function libelleSaisie(j){
+  if(!j) return "";
+  return j.action==="inscrit"?"ajouté aujourd’hui":"retiré aujourd’hui";
+}
 
 /* ---------- 5. Interface ---------- */
 function ecranConnexion(){
@@ -471,6 +487,10 @@ function notif(msg){
 function vueRecap(){
   const auj=iso(aujourdhui());
   const listeActifs=eleves.filter(e=>e.actif);
+  const changementsMap=derniersAuj();
+  const changements=[...changementsMap.values()].sort((a,b)=>String(a.classe||"").localeCompare(String(b.classe||""),"fr")||String(a.eleve||"").localeCompare(String(b.eleve||""),"fr"));
+  const ajouts=changements.filter(j=>j.action==="inscrit").length;
+  const retraits=changements.filter(j=>j.action==="desinscrit").length;
   const cartes=groupesCouverts.map(g=>{
     const le=listeActifs.filter(e=>g.niveaux.includes(e.niveau));
     const n=le.filter(e=>mange(e,auj)).length;
@@ -484,10 +504,21 @@ function vueRecap(){
     const n=le.filter(e=>mange(e,auj)).length;
     return `<tr><td>${c.nom}</td><td>${le.length}</td><td><b>${n}</b></td><td>${le.filter(e=>mange(e,auj)&&e.vege).length}</td><td>${le.length-n}</td></tr>`;
   }).join("");
+  const lignesSaisies=changements.map(j=>`<tr><td>${j.eleve}</td><td>${j.classe}</td>
+    <td style="color:${j.action==="inscrit"?"var(--vert)":"var(--rouge)"};font-weight:700">${libelleSaisie(j)}</td></tr>`).join("");
+  const lignesEleves=classes.map(c=>elevesDeClasse(c.id).slice().sort((a,b)=>a.nom.localeCompare(b.nom,"fr")).map(e=>{
+    const inscrit=mange(e,auj);
+    const saisie=changementsMap.get(cleSaisie(e.nom,c.nom));
+    return `<tr class="${e.vege?"vege":""}"><td>${c.nom}</td><td class="nom">${e.nom}${e.vege?'<span class="vege-badge">VÉGÉ</span>':""}</td>
+      <td>${e.niveau}</td><td>${e.vege?"Oui":"Non"}</td>
+      <td style="color:${inscrit?"var(--vert)":"var(--rouge)"};font-weight:700">${inscrit?"Inscrit":"Absent"}</td>
+      <td style="color:${saisie?(saisie.action==="inscrit"?"var(--vert)":"var(--rouge)"):"var(--muted)"}">${libelleSaisie(saisie)}</td></tr>`;
+  }).join("")).join("");
   $app.innerHTML=`
   <div class="carte"><h2>Repas du ${libJour(aujourdhui())}</h2>
     <div class="couverts">${cartes}</div>
     <div class="total-jour"><b>${nT}</b> repas : ${nT-vT} non végétariens · ${vT} végétariens</div>
+    <div class="total-jour">Saisies du jour : <span style="color:var(--vert);font-weight:800">${ajouts} ajoutés</span> · <span style="color:var(--rouge);font-weight:800">${retraits} retirés</span> aujourd’hui</div>
     <div class="barre no-print" style="margin-top:14px;justify-content:center">
       <button class="btn ghost" id="btn-print">🖨️ Imprimer la fiche du jour</button>
       <button class="btn ghost" id="btn-csv">⬇️ Export Excel (CSV)</button>
@@ -500,6 +531,19 @@ function vueRecap(){
         <tr class="tot-ligne"><td>TOTAL</td><td>${listeActifs.length}</td><td>${nT}</td><td>${vT}</td><td>${listeActifs.length-nT}</td></tr>
       </tbody>
     </table>
+  </div>
+  <div class="carte no-print"><h2>Saisies du jour</h2>
+    ${changements.length?`<div class="tab-scroll"><table class="recap">
+      <thead><tr><th>Élève</th><th>Classe</th><th>Changement</th></tr></thead><tbody>${lignesSaisies}</tbody>
+    </table></div><p class="petite">Dernier changement enregistré aujourd’hui par élève, pour le repas du jour.</p>`
+    :'<p class="petite">Aucune saisie enregistrée aujourd’hui pour le repas du jour.</p>'}
+  </div>
+  <div class="carte no-print"><h2>Liste des élèves (aujourd’hui)</h2>
+    <p class="petite">${listeActifs.length} élèves actifs, triés par classe. Les lignes vertes signalent les végétariens.</p>
+    <div class="tab-scroll"><table class="recap" style="min-width:850px">
+      <thead><tr><th>Classe</th><th>Élève</th><th>Niveau</th><th>Végétarien</th><th>Aujourd’hui</th><th>Saisie du jour</th></tr></thead>
+      <tbody>${lignesEleves}</tbody>
+    </table></div>
   </div>`;
   document.getElementById("btn-print").onclick=()=>window.print();
   document.getElementById("btn-csv").onclick=exportCSV;
@@ -508,17 +552,23 @@ function vueRecap(){
 /* ---------- 5bis. Export CSV (ouvre dans Excel) ---------- */
 function exportCSV(){
   const auj=iso(aujourdhui());
-  const lignes=[["Classe","Élève","Niveau","Végétarien","Inscrit le "+auj]];
+  const changementsMap=derniersAuj();
+  const changements=[...changementsMap.values()];
+  const ajouts=changements.filter(j=>j.action==="inscrit").length;
+  const retraits=changements.filter(j=>j.action==="desinscrit").length;
+  const lignes=[["Classe","Élève","Niveau","Végétarien","Inscrit le "+auj,"Saisie du jour"]];
   let n=0,v=0;
   for(const c of classes){
-    for(const e of elevesDeClasse(c.id)){
+    for(const e of elevesDeClasse(c.id).slice().sort((a,b)=>a.nom.localeCompare(b.nom,"fr"))){
       const m=mange(e,auj);
       if(m){n++; if(e.vege)v++;}
-      lignes.push([c.nom,e.nom,e.niveau,e.vege?"Oui":"Non",m?"Oui":"Non"]);
+      const saisie=changementsMap.get(cleSaisie(e.nom,c.nom));
+      lignes.push([c.nom,e.nom,e.niveau,e.vege?"Oui":"Non",m?"Oui":"Non",libelleSaisie(saisie)]);
     }
   }
   lignes.push([]);
-  lignes.push(["TOTAL","","",v+" végétariens",n+" inscrits"]);
+  lignes.push(["Saisies du jour",ajouts+" ajoutés",retraits+" retirés"]);
+  lignes.push(["TOTAL","","",v+" végétariens",n+" inscrits",""]);
   downloadCSV("cantine_"+auj+".csv",lignes);
   notif("⬇️ Export généré : cantine_"+auj+".csv");
 }
