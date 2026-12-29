@@ -519,13 +519,16 @@ function exportCSV(){
   }
   lignes.push([]);
   lignes.push(["TOTAL","","",v+" végétariens",n+" inscrits"]);
+  downloadCSV("cantine_"+auj+".csv",lignes);
+  notif("⬇️ Export généré : cantine_"+auj+".csv");
+}
+function downloadCSV(nom,lignes){
   const csv="\ufeff"+lignes.map(l=>l.join(";")).join("\r\n");
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  a.download="cantine_"+auj+".csv";
+  a.download=nom;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-  notif("⬇️ Export généré : cantine_"+auj+".csv");
 }
 
 /* ---------- 5ter. Mode admin ---------- */
@@ -535,8 +538,9 @@ function vueAdmin(){
   <div class="carte"><h2>📜 Journal des modifications</h2><div id="admin-journal"></div></div>
   <div class="carte"><h2>⚙️ Paramètres</h2><div id="admin-param"></div></div>
   <div class="carte"><h2>🎒 Élèves</h2><div id="admin-eleves"></div></div>
+  <div class="carte"><h2>🔄 Élèves : export / import (réouverture annuelle)</h2><div id="admin-import"></div></div>
   <div class="carte"><h2>👩‍🏫 Enseignants</h2><div id="admin-ens"></div></div>`;
-  renderJournal(); renderParam(); renderElevesAdmin(); renderEnsAdmin();
+  renderJournal(); renderParam(); renderElevesAdmin(); renderImport(); renderEnsAdmin();
 }
 function renderJournal(){
   const el=document.getElementById("admin-journal");
@@ -577,8 +581,9 @@ function renderElevesAdmin(){
   document.getElementById("admin-eleves").innerHTML=`
     <div class="admin-form"><label class="petite" style="font-weight:700">Classe</label>${selectClasseAdmin("ae-classe")}
       <span class="petite">${liste.length} élève(s), actifs et inactifs</span></div>
-    <table class="admin"><thead><tr><th>Nom</th><th>Niveau</th><th>Végétarien</th><th>Actif</th></tr></thead><tbody>
+    <table class="admin"><thead><tr><th>Nom</th><th>Niveau</th><th>Classe</th><th>Végétarien</th><th>Actif</th></tr></thead><tbody>
     ${liste.map(e=>`<tr class="${e.actif?"":"inactif"}"><td>${e.nom}</td><td>${e.niveau}</td>
+      <td><select data-eclasse="${e.id}">${classes.map(c=>`<option value="${c.id}" ${String(c.id)===String(e.classeId)?"selected":""}>${c.nom}</option>`).join("")}</select></td>
       <td><input type="checkbox" data-evege="${e.id}" ${e.vege?"checked":""}></td>
       <td><input type="checkbox" data-eactif="${e.id}" ${e.actif?"checked":""}></td></tr>`).join("")}
     </tbody></table>
@@ -591,6 +596,7 @@ function renderElevesAdmin(){
     </div>
     <p class="petite">Un élève partant passe en « Actif » décoché : il n'est jamais supprimé (historique conservé).</p>`;
   document.getElementById("ae-classe").onchange=ev=>{etat.classeId=ev.target.value;majHeaderClasse();vueAdmin();};
+  document.querySelectorAll("[data-eclasse]").forEach(s=>s.onchange=()=>majEleveClasse(s.dataset.eclasse,s.value));
   document.querySelectorAll("[data-evege]").forEach(c=>c.onchange=()=>majEleve(c.dataset.evege,"Vegetarien",c.checked?"Oui":"Non"));
   document.querySelectorAll("[data-eactif]").forEach(c=>c.onchange=()=>majEleve(c.dataset.eactif,"Actif",c.checked?"Oui":"Non"));
   document.getElementById("n-add").onclick=addEleve;
@@ -601,6 +607,15 @@ async function majEleve(id,champ,valeur){
     if(!modeDemo) await patchItem(CONFIG.listeEleves,id,{[champ]:valeur});
     if(champ==="Vegetarien") e.vege=(valeur==="Oui"); else e.actif=(valeur==="Oui");
     notif("✅ "+e.nom+" mis à jour");
+  }catch(err){ afficherErreur(err); }
+  renderElevesAdmin();
+}
+async function majEleveClasse(id,classeId){
+  const e=eleves.find(x=>String(x.id)===String(id)); if(!e) return;
+  try{
+    if(!modeDemo) await patchItem(CONFIG.listeEleves,id,{ClasseLookupId:classeId});
+    e.classeId=String(classeId);
+    notif("✅ "+e.nom+" déplacé vers "+((classes.find(c=>String(c.id)===String(classeId))||{}).nom||""));
   }catch(err){ afficherErreur(err); }
   renderElevesAdmin();
 }
@@ -620,6 +635,116 @@ async function addEleve(){
     etat.classeId=String(classeId);
     notif("✅ "+nom+" ajouté"); vueAdmin();
   }catch(e){ afficherErreur(e); }
+}
+/* ---------- 5quat. Export / import élèves (cycle annuel) ---------- */
+function renderImport(){
+  document.getElementById("admin-import").innerHTML=`
+    <p class="petite">Cycle annuel : <b>1)</b> exporter les élèves, <b>2)</b> modifier le fichier dans Excel (nouveaux, départs, changements de classe ou de niveau), <b>3)</b> réimporter ici.
+    Les lignes sont rapprochées des élèves existants <b>par leur nom</b> (attention aux homonymes). Format : Nom;Niveau;Classe;Vegetarien;Actif — la classe est le nom exact d'une classe existante.</p>
+    <div class="admin-form"><button class="btn ghost" id="imp-export">⬇️ 1. Exporter les élèves (CSV)</button></div>
+    <div class="admin-form" style="flex-direction:column;align-items:stretch">
+      <input type="file" id="imp-file" accept=".csv,.txt">
+      <textarea id="imp-text" placeholder="…ou coller ici le contenu du CSV"></textarea>
+      <label class="petite"><input type="checkbox" id="imp-desactiver"> Désactiver les élèves absents du fichier (départs, non réinscrits)</label>
+      <div><button class="btn primaire" id="imp-go">📥 3. Importer</button></div>
+    </div>
+    <div id="imp-result"></div>`;
+  document.getElementById("imp-export").onclick=exportElevesCSV;
+  document.getElementById("imp-file").onchange=ev=>{
+    const f=ev.target.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=()=>{ document.getElementById("imp-text").value=r.result; };
+    r.readAsText(f,"UTF-8");
+  };
+  document.getElementById("imp-go").onclick=importEleves;
+}
+function exportElevesCSV(){
+  const lignes=[["Nom","Niveau","Classe","Vegetarien","Actif"]];
+  for(const e of eleves.slice().sort((a,b)=>a.nom.localeCompare(b.nom,"fr"))){
+    lignes.push([e.nom,e.niveau,(classes.find(c=>String(c.id)===String(e.classeId))||{}).nom||"",e.vege?"Oui":"Non",e.actif?"Oui":"Non"]);
+  }
+  downloadCSV("eleves_"+iso(aujourdhui())+".csv",lignes);
+  notif("⬇️ Export élèves généré ("+eleves.length+" lignes)");
+}
+function parseCSV(txt){
+  txt=txt.replace(/^\ufeff/,"");
+  const l0=txt.split("\n")[0]||"";
+  const sep=((l0.match(/;/g)||[]).length>=(l0.match(/,/g)||[]).length)?";":",";
+  const rows=[]; let cur=[],field="",inQ=false;
+  for(let i=0;i<txt.length;i++){
+    const c=txt[i];
+    if(inQ){
+      if(c==='"'){ if(txt[i+1]==='"'){field+='"';i++;} else inQ=false; }
+      else field+=c;
+    }else{
+      if(c==='"') inQ=true;
+      else if(c===sep){ cur.push(field); field=""; }
+      else if(c==="\n"){ cur.push(field); rows.push(cur); cur=[]; field=""; }
+      else if(c!=="\r") field+=c;
+    }
+  }
+  if(field!==""||cur.length){ cur.push(field); rows.push(cur); }
+  return rows.filter(r=>r.some(c=>c.trim()!==""));
+}
+async function importEleves(){
+  const txt=document.getElementById("imp-text").value;
+  const desactiver=document.getElementById("imp-desactiver").checked;
+  const res=document.getElementById("imp-result");
+  res.innerHTML="";
+  if(!txt.trim()){ res.innerHTML='<p class="petite">⚠️ Rien à importer : choisis un fichier ou colle le CSV.</p>'; return; }
+  const rows=parseCSV(txt);
+  if(rows.length<2){ res.innerHTML='<p class="petite">⚠️ Fichier illisible (en-tête + lignes attendues).</p>'; return; }
+  const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+  const normNom=s=>norm(s).replace(/\s+/g," ");
+  const head=rows[0].map(norm);
+  const iNom=head.findIndex(h=>h.includes("nom"));
+  const iNiveau=head.findIndex(h=>h.includes("niveau"));
+  const iClasse=head.findIndex(h=>h.includes("classe"));
+  const iVege=head.findIndex(h=>h.includes("veget"));
+  const iActif=head.findIndex(h=>h.includes("actif"));
+  if(iNom<0||iClasse<0){ res.innerHTML='<p class="petite">⚠️ Colonnes « Nom » et « Classe » requises dans l\'en-tête.</p>'; return; }
+  const data=rows.slice(1);
+  let crees=0,maj=0,des=0; const errs=[]; const vus=new Set();
+  res.innerHTML='<p class="petite"><span class="spin"></span>Import en cours ('+data.length+' lignes)…</p>';
+  for(let i=0;i<data.length;i+=5){
+    await Promise.all(data.slice(i,i+5).map(async r=>{
+      const nom=(r[iNom]||"").trim();
+      if(!nom) return;
+      const nomClasse=(r[iClasse]||"").trim();
+      const cls=classes.find(c=>norm(c.nom)===norm(nomClasse));
+      if(!cls){ errs.push(nom+" : classe « "+nomClasse+" » introuvable"); return; }
+      const niveau=iNiveau>=0?(r[iNiveau]||"").trim():"";
+      const vege=iVege>=0?/^(oui|o|1|true|x)$/i.test((r[iVege]||"").trim()):false;
+      const actif=iActif>=0?!/^(non|n|0|false)$/i.test((r[iActif]||"").trim()):true;
+      const champs={Title:nom,Niveau:niveau,Vegetarien:vege?"Oui":"Non",Actif:actif?"Oui":"Non",ClasseLookupId:cls.id};
+      const existant=eleves.find(e=>normNom(e.nom)===normNom(nom));
+      try{
+        if(existant){
+          if(!modeDemo) await patchItem(CONFIG.listeEleves,existant.id,champs);
+          Object.assign(existant,{nom:nom,niveau:niveau,vege:vege,actif:actif,classeId:String(cls.id)});
+          vus.add(String(existant.id)); maj++;
+        }else{
+          let nid="demo"+Date.now()+Math.random();
+          if(!modeDemo){ const r2=await postItem(CONFIG.listeEleves,champs); nid=String(r2.id); }
+          const nv={id:nid,nom:nom,niveau:niveau,classeId:String(cls.id),vege:vege,actif:actif};
+          eleves.push(nv); vus.add(String(nv.id)); crees++;
+        }
+      }catch(e){ errs.push(nom+" : "+(e&&e.message?e.message:e)); }
+    }));
+  }
+  if(desactiver){
+    for(const e of eleves){
+      if(e.actif&&!vus.has(String(e.id))){
+        try{
+          if(!modeDemo) await patchItem(CONFIG.listeEleves,e.id,{Actif:"Non"});
+          e.actif=false; des++;
+        }catch(err){ errs.push(e.nom+" : désactivation impossible"); }
+      }
+    }
+  }
+  res.innerHTML=`<p style="font-weight:700;color:var(--vert)">✅ Import terminé : ${crees} créé(s), ${maj} mis à jour${desactiver?", "+des+" désactivé(s)":""}.</p>
+    ${errs.length?`<p class="petite" style="color:var(--rouge)">⚠️ ${errs.length} ligne(s) en erreur :<br>${errs.slice(0,10).join("<br>")}${errs.length>10?"<br>…":""}</p>`:""}`;
+  notif("✅ Import terminé : "+crees+" créés, "+maj+" maj"+(desactiver?", "+des+" désactivés":""));
 }
 function renderEnsAdmin(){
   document.getElementById("admin-ens").innerHTML=`
