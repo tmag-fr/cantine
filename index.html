@@ -95,6 +95,23 @@ table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
   .btn-dup{padding:2px 4px;font-size:.68rem}
   td.c{width:50px}
   .tab-scroll{max-height:calc(100dvh - 185px)}
+  body.admin .onglets.visible{display:flex}
+}
+.badge-admin{background:#fff;color:#c9553a;padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:800}
+table.admin{width:100%;font-size:.85rem;margin-top:8px;border-collapse:collapse}
+table.admin th,table.admin td{padding:6px 8px;border-bottom:1px solid var(--bord);text-align:left;vertical-align:middle}
+table.admin th{background:var(--sable);font-size:.75rem}
+.admin-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.admin-form input,.admin-form select,.admin-form textarea{padding:7px 9px;border:2px solid var(--bord);border-radius:9px;font-size:.88rem;background:#fff;color:var(--txt)}
+.admin-form textarea{width:100%;min-height:60px;font-family:inherit}
+.petite{font-size:.78rem;color:var(--muted)}
+.inactif{opacity:.45;text-decoration:line-through}
+@media print{
+  header,.no-print{display:none!important}
+  body{background:#fff;padding:0}
+  .wrap{max-width:none;margin:0;padding:0}
+  .carte{border:none;border-radius:0;padding:0;margin:0 0 10px}
+  .tab-scroll{max-height:none;overflow:visible}
 }
 </style>
 </head>
@@ -105,10 +122,12 @@ table.recap tr.tot-ligne td{background:var(--jaune);font-weight:800}
     <div class="onglets" id="onglets">
       <button id="tab-planning" class="actif">Planning</button>
       <button id="tab-recap">Vue globale</button>
+      <button id="tab-admin" style="display:none">⚙️ Admin</button>
     </div>
     <div class="who" id="userbox" style="display:none"><b id="who"></b><button id="btn-logout">déconnexion</button></div>
   </div>
   <div class="h-outils" id="h-outils">
+    <span class="badge-admin" id="badge-admin" style="display:none">🛡️ Admin</span>
     <span class="badge-demo" id="badge-demo" style="display:none">DONNÉES FICTIVES</span>
     <span id="etat-sauv"></span>
     <button class="btn primaire" id="btn-save">💾 Enregistrer</button>
@@ -134,8 +153,10 @@ const JOURS_CANTINE = [1,2,4,5]; /* lun mar jeu ven */
 const DEF_GROUPES_COUVERTS = "TPS·PS·MS:sans couteau;GS:entraînement;CP·CE1·CE2·CM1·CM2:avec couteau";
 const NB_JOURS = 8;
 
-let msalClient=null, modeDemo=false, compte=null;
-let classes=[], eleves=[], jours=[], groupesCouverts=[], enseignants=[];
+let msalClient=null, modeDemo=false, compte=null, isAdmin=false;
+let classes=[], eleves=[], jours=[], groupesCouverts=[], enseignants=[], journal=[];
+let parametres={id:null, groupes:"", admins:""};
+const NIVEAUX=["TPS","PS","MS","GS","CP","CE1","CE2","CM1","CM2"];
 let colonnes={}, listes={};
 let etatJours = {};       /* "nom|date" -> "inscrit"|"desinscrit" (état connu serveur) */
 let modifications = {};   /* "eleveId|date" -> "inscrit"|"desinscrit" (diff à enregistrer) */
@@ -181,7 +202,9 @@ async function chargerColonnes(nomListe){
   colonnes[nomListe]=map;
 }
 async function chargerTout(){
-  if (modeDemo){ classes=DEMO.classes; eleves=DEMO.eleves; etatJours={}; groupesCouverts=parseGroupes(DEF_GROUPES_COUVERTS); return; }
+  if (modeDemo){ classes=DEMO.classes; eleves=DEMO.eleves; etatJours={}; enseignants=DEMO.enseignants; journal=[];
+    parametres={id:null,groupes:DEF_GROUPES_COUVERTS,admins:""};
+    groupesCouverts=parseGroupes(DEF_GROUPES_COUVERTS); return; }
   const d=await gfetch(SITE_URL()+"/lists"); for(const l of d.value) listes[l.displayName]=l.id;
   const manq=[CONFIG.listeClasses,CONFIG.listeEleves,CONFIG.listeEvenements,CONFIG.listeEnseignants].filter(n=>!listes[n]);
   if (manq.length) throw new Error("Listes introuvables : "+manq.join(", "));
@@ -192,12 +215,12 @@ async function chargerTout(){
   const cCol=(colonnes[CONFIG.listeEleves]["Classe"]||"Classe");
   eleves=de.value.map(i=>{const f=i.fields;
     return {id:String(i.id),nom:f.Title,niveau:f["Niveau"]||"",classeId:String(f[cCol+"LookupId"]??f[cCol+"Id"]??""),vege:(f["Vegetarien"]==="Oui"),actif:(f["Actif"]??"Oui")!=="Non"};
-  }).filter(e=>e.actif&&e.nom).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  }).filter(e=>e.nom).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
   /* enseignants : Compte (email) -> Classe, pour la détection automatique */
   const cEns=(colonnes[CONFIG.listeEnseignants]["Classe"]||"Classe");
   const dn=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEnseignants]+"/items?expand=fields&top=100");
   enseignants=dn.value.map(i=>{const f=i.fields;
-    return {nom:f.Title,compte:String(f["Compte"]||"").trim().toLowerCase(),classeId:String(f[cEns+"LookupId"]??f[cEns+"Id"]??""),actif:(f["Actif"]??"Oui")!=="Non"};
+    return {id:String(i.id),nom:f.Title,compte:String(f["Compte"]||"").trim().toLowerCase(),classeId:String(f[cEns+"LookupId"]??f[cEns+"Id"]??""),actif:(f["Actif"]??"Oui")!=="Non"};
   }).filter(t=>t.actif&&t.classeId&&t.compte);
   /* tous les événements, ordre de création = dernier gagne */
   const mapE=colonnes[CONFIG.listeEvenements];
@@ -206,7 +229,10 @@ async function chargerTout(){
     const dRaw=f[mapE["DateRepas"]]||f["DateRepas"]; if(!dRaw) continue;
     const nom=f[mapE["Élève"]]||f.Title;
     etatJours[nom+"|"+dRaw.slice(0,10)]=f[mapE["Action"]]||f["Action"];
+    journal.push({created:i.createdDateTime||"",par:(i.createdBy&&i.createdBy.user&&i.createdBy.user.displayName)||"",
+      eleve:nom,classe:f[mapE["Classe"]]||"",date:dRaw.slice(0,10),action:f[mapE["Action"]]||"",source:f[mapE["Source"]]||""});
   }
+  journal.sort((a,b)=>b.created.localeCompare(a.created));
   /* groupes de couverts depuis Paramètres (best effort) */
   groupesCouverts=parseGroupes(DEF_GROUPES_COUVERTS);
   try{
@@ -214,7 +240,12 @@ async function chargerTout(){
       await chargerColonnes(CONFIG.listeParametres);
       const mp=colonnes[CONFIG.listeParametres];
       const dp=await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeParametres]+"/items?expand=fields&top=5");
-      if (dp.value.length){ const g=dp.value[0].fields[mp["GroupesCouverts"]]; if (g) groupesCouverts=parseGroupes(g); }
+      if (dp.value.length){ const it=dp.value[0],f=it.fields;
+        parametres.id=String(it.id);
+        const g=f[mp["GroupesCouverts"]]; if(g){ parametres.groupes=g; groupesCouverts=parseGroupes(g); }
+        else parametres.groupes=DEF_GROUPES_COUVERTS;
+        parametres.admins=String(f[mp["Admins"]]||f["Admins"]||"");
+      }
     }
   }catch(e){ /* valeurs par défaut conservées */ }
 }
@@ -223,11 +254,27 @@ function parseGroupes(s){
 }
 function groupeDe(niveau){ for(const g of groupesCouverts) if (g.niveaux.includes(niveau)) return g.libelle; return "autre"; }
 
+/* ---------- 2bis. Helpers d'écriture admin ---------- */
+async function patchItem(nomListe,id,champs){
+  const map=colonnes[nomListe]||{}; const fields={};
+  for(const k in champs) fields[map[k]||k]=champs[k];
+  await gfetch(SITE_URL()+"/lists/"+listes[nomListe]+"/items/"+id,{method:"PATCH",body:JSON.stringify({fields})});
+}
+async function postItem(nomListe,champs){
+  const map=colonnes[nomListe]||{}; const fields={};
+  for(const k in champs) fields[map[k]||k]=champs[k];
+  return await gfetch(SITE_URL()+"/lists/"+listes[nomListe]+"/items",{method:"POST",body:JSON.stringify({fields})});
+}
+
 /* ---------- 3. Écriture ---------- */
 async function enregistrer(){
   const ids=Object.keys(modifications);
   if (!ids.length) return;
-  if (modeDemo){ for(const k of ids){ const [eid,d]=k.split("|"); const e=eleves.find(x=>x.id===eid); if(e) etatJours[e.nom+"|"+d]=modifications[k]; } modifications={}; return; }
+  if (modeDemo){ for(const k of ids){ const [eid,d]=k.split("|"); const e=eleves.find(x=>x.id===eid);
+    if(e){ etatJours[e.nom+"|"+d]=modifications[k];
+      journal.unshift({created:new Date().toISOString(),par:(compte&&compte.name)||"démo",eleve:e.nom,
+        classe:(classes.find(c=>String(c.id)===String(e.classeId))||{}).nom||"",date:d,action:modifications[k],source:"App web (démo)"}); } }
+    modifications={}; return; }
   const map=colonnes[CONFIG.listeEvenements];
   const nomClasse=(classes.find(c=>String(c.id)===String(etat.classeId))||{}).nom||"";
   for(const k of ids){
@@ -241,6 +288,8 @@ async function enregistrer(){
     champs[map["Source"]]="App web";
     await gfetch(SITE_URL()+"/lists/"+listes[CONFIG.listeEvenements]+"/items",{method:"POST",body:JSON.stringify({fields:champs})});
     etatJours[(e.nom||"")+"|"+d]=modifications[k];
+    journal.unshift({created:new Date().toISOString(),par:(compte&&(compte.name||compte.username))||"",
+      eleve:e.nom||"",classe:nomClasse,date:d,action:modifications[k],source:"App web"});
   }
   modifications={};
 }
@@ -263,7 +312,7 @@ function cocher(eid,nom,d,on){ /* met à jour l'affichage + la diff */
   majTotaux(); majEtat();
 }
 function mange(e,d){ const m=modifications[e.id+"|"+d]; if (m) return m==="inscrit"; return etatServeur(e.nom,d); }
-function elevesDeClasse(id){ return eleves.filter(e=>String(e.classeId)===String(id)); }
+function elevesDeClasse(id){ return eleves.filter(e=>String(e.classeId)===String(id)&&e.actif); }
 
 /* ---------- 5. Interface ---------- */
 function ecranConnexion(){
@@ -272,8 +321,12 @@ function ecranConnexion(){
     <h2>${modeDemo?"Mode démo":"Cantine scolaire"}</h2>
     <p>${modeDemo?"Prévisualisation sans connexion : données d'exemple fictives, rien n'est enregistré.":"Connectez-vous avec votre compte de l'école."}</p>
     ${modeDemo?'<span class="badge-demo">DONNÉES FICTIVES</span><br><br>':""}
-    <button class="btn primaire" id="btn-login" style="width:100%">${modeDemo?"Entrer en mode démo":"Se connecter"}</button></div>`;
+    <button class="btn primaire" id="btn-login" style="width:100%">${modeDemo?"Entrer en mode démo (enseignant)":"Se connecter"}</button>
+    ${modeDemo?'<br><br><button class="btn ghost" id="btn-demo-admin" style="width:100%">🛡️ Explorer le mode admin (démo)</button>':""}
+    </div>`;
   document.getElementById("btn-login").onclick=async()=>{try{await connexion();await demarrer();}catch(e){afficherErreur(e);}};
+  const ba=document.getElementById("btn-demo-admin");
+  if(ba) ba.onclick=async()=>{isAdmin=true;compte={name:"Admin démo"};try{await demarrer();}catch(e){afficherErreur(e);}};
 }
 function afficherErreur(e){ const b=document.createElement("div");b.className="badge-err";b.textContent="⚠️ "+(e&&e.message?e.message:e);$app.prepend(b); }
 function majEtat(){ const n=Object.keys(modifications).length;
@@ -288,6 +341,11 @@ async function demarrer(){
   document.getElementById("btn-logout").onclick=()=>{if(!modeDemo&&msalClient)msalClient.logout({account:compte});location.reload();};
   document.getElementById("tab-planning").onclick=()=>{etat.onglet="planning";onglets();};
   document.getElementById("tab-recap").onclick=()=>{etat.onglet="recap";onglets();};
+  document.body.classList.toggle("admin",isAdmin);
+  document.getElementById("badge-admin").style.display=isAdmin?"inline-block":"none";
+  const ta=document.getElementById("tab-admin");
+  ta.style.display=isAdmin?"inline-block":"none";
+  ta.onclick=()=>{etat.onglet="admin";onglets();};
   document.getElementById("btn-save").onclick=async ev=>{
     const btn=ev.currentTarget;
     btn.disabled=true;btn.innerHTML='<span class="spin"></span>Enregistrement…';
@@ -302,8 +360,9 @@ async function demarrer(){
     if (modeDemo){ if(!etat.classeId&&classes.length) etat.classeId=classes[0].id; }
     else{
       const moi=String((compte&&compte.username)||"").toLowerCase();
+      isAdmin=parametres.admins.split(/[,;]/).map(s=>s.trim().toLowerCase()).filter(Boolean).includes(moi);
       const t=enseignants.find(x=>x.compte===moi);
-      etat.classeId=t?t.classeId:null;
+      etat.classeId=t?t.classeId:(isAdmin&&classes.length?classes[0].id:null);
     }
     onglets();
   }catch(e){$app.innerHTML="";afficherErreur(e);}
@@ -317,7 +376,10 @@ function onglets(){
   majHeaderClasse();
   document.getElementById("tab-planning").classList.toggle("actif",etat.onglet==="planning");
   document.getElementById("tab-recap").classList.toggle("actif",etat.onglet==="recap");
-  if(etat.onglet==="planning") vuePlanning(); else vueRecap();
+  document.getElementById("tab-admin").classList.toggle("actif",etat.onglet==="admin");
+  if(etat.onglet==="planning") vuePlanning();
+  else if(etat.onglet==="recap") vueRecap();
+  else vueAdmin();
 }
 
 function vuePlanning(){
@@ -331,6 +393,9 @@ function vuePlanning(){
   const auj=iso(aujourdhui());
   $app.innerHTML=`
   <div class="carte">
+    ${isAdmin?`<div class="barre"><label style="font-weight:800">Classe</label>
+      <select id="in-classe">${classes.map(c=>`<option value="${c.id}" ${String(c.id)===String(etat.classeId)?"selected":""}>${c.nom}</option>`).join("")}</select>
+      <span class="petite">mode admin : toutes les classes</span></div>`:""}
     <div class="tab-scroll">
     <table>
       <thead><tr>
@@ -352,6 +417,8 @@ function vuePlanning(){
       </tfoot>
     </table></div>
   </div>`;
+  const sel=document.getElementById("in-classe");
+  if(sel) sel.onchange=ev=>{etat.classeId=ev.target.value;vuePlanning();};
   document.querySelectorAll(".case").forEach(c=>c.onclick=()=>{
     const [eid,d]=c.dataset.k.split("|");
     const e=eleves.find(x=>x.id===eid); if(!e) return;
@@ -403,7 +470,7 @@ function notif(msg){
 
 function vueRecap(){
   const auj=iso(aujourdhui());
-  const listeActifs=eleves;
+  const listeActifs=eleves.filter(e=>e.actif);
   const cartes=groupesCouverts.map(g=>{
     const le=listeActifs.filter(e=>g.niveaux.includes(e.niveau));
     const n=le.filter(e=>mange(e,auj)).length;
@@ -421,6 +488,10 @@ function vueRecap(){
   <div class="carte"><h2>Repas du ${libJour(aujourdhui())}</h2>
     <div class="couverts">${cartes}</div>
     <div class="total-jour"><b>${nT}</b> repas : ${nT-vT} non végétariens · ${vT} végétariens</div>
+    <div class="barre no-print" style="margin-top:14px;justify-content:center">
+      <button class="btn ghost" id="btn-print">🖨️ Imprimer la fiche du jour</button>
+      <button class="btn ghost" id="btn-csv">⬇️ Export Excel (CSV)</button>
+    </div>
   </div>
   <div class="carte"><h2>Par classe (aujourd'hui)</h2>
     <table class="recap">
@@ -430,17 +501,182 @@ function vueRecap(){
       </tbody>
     </table>
   </div>`;
+  document.getElementById("btn-print").onclick=()=>window.print();
+  document.getElementById("btn-csv").onclick=exportCSV;
+}
+
+/* ---------- 5bis. Export CSV (ouvre dans Excel) ---------- */
+function exportCSV(){
+  const auj=iso(aujourdhui());
+  const lignes=[["Classe","Élève","Niveau","Végétarien","Inscrit le "+auj]];
+  let n=0,v=0;
+  for(const c of classes){
+    for(const e of elevesDeClasse(c.id)){
+      const m=mange(e,auj);
+      if(m){n++; if(e.vege)v++;}
+      lignes.push([c.nom,e.nom,e.niveau,e.vege?"Oui":"Non",m?"Oui":"Non"]);
+    }
+  }
+  lignes.push([]);
+  lignes.push(["TOTAL","","",v+" végétariens",n+" inscrits"]);
+  const csv="\ufeff"+lignes.map(l=>l.join(";")).join("\r\n");
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  a.download="cantine_"+auj+".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  notif("⬇️ Export généré : cantine_"+auj+".csv");
+}
+
+/* ---------- 5ter. Mode admin ---------- */
+function vueAdmin(){
+  if(!isAdmin){ etat.onglet="planning"; vuePlanning(); return; }
+  $app.innerHTML=`
+  <div class="carte"><h2>📜 Journal des modifications</h2><div id="admin-journal"></div></div>
+  <div class="carte"><h2>⚙️ Paramètres</h2><div id="admin-param"></div></div>
+  <div class="carte"><h2>🎒 Élèves</h2><div id="admin-eleves"></div></div>
+  <div class="carte"><h2>👩‍🏫 Enseignants</h2><div id="admin-ens"></div></div>`;
+  renderJournal(); renderParam(); renderElevesAdmin(); renderEnsAdmin();
+}
+function renderJournal(){
+  const el=document.getElementById("admin-journal");
+  if(!journal.length){ el.innerHTML='<p class="petite">Aucun événement pour l\'instant. Les saisies enregistrées apparaîtront ici (en démo : celles de la session).</p>'; return; }
+  el.innerHTML=`<table class="admin"><thead><tr><th>Quand</th><th>Par</th><th>Élève</th><th>Classe</th><th>Repas</th><th>Action</th><th>Source</th></tr></thead><tbody>
+  ${journal.slice(0,50).map(j=>`<tr><td>${(j.created||"").slice(0,16).replace("T"," ")}</td><td>${j.par}</td><td>${j.eleve}</td><td>${j.classe}</td><td>${j.date}</td>
+    <td style="color:${j.action==="inscrit"?"var(--vert)":"var(--rouge)"};font-weight:700">${j.action}</td><td>${j.source}</td></tr>`).join("")}
+  </tbody></table><p class="petite">50 derniers événements affichés.</p>`;
+}
+function renderParam(){
+  document.getElementById("admin-param").innerHTML=`
+    <label class="petite" style="font-weight:700">Groupes de couverts (niveaux·séparés:libellé ; séparés par des points-virgules)</label>
+    <div class="admin-form"><textarea id="p-groupes">${parametres.groupes||DEF_GROUPES_COUVERTS}</textarea></div>
+    <label class="petite" style="font-weight:700">Comptes administrateur (e-mails séparés par des virgules)</label>
+    <div class="admin-form"><input id="p-admins" style="width:100%" value="${parametres.admins}" placeholder="ex. prenom@ecbzh.fr, t.meyerlebihan@gmail.com"></div>
+    <div class="admin-form"><button class="btn primaire" id="p-save">💾 Enregistrer les paramètres</button></div>
+    <p class="petite">En mode réel, la colonne « Admins » de la liste Cantine Paramètres doit être du texte (ces e-mails). C'est elle qui donne accès à ce mode.</p>`;
+  document.getElementById("p-save").onclick=saveParam;
+}
+async function saveParam(){
+  const g=document.getElementById("p-groupes").value.trim();
+  const a=document.getElementById("p-admins").value.trim();
+  try{
+    if(!modeDemo){
+      if(!parametres.id) throw new Error("Liste Cantine Paramètres introuvable ou vide.");
+      await patchItem(CONFIG.listeParametres,parametres.id,{GroupesCouverts:g,Admins:a});
+    }
+    parametres.groupes=g; parametres.admins=a;
+    groupesCouverts=parseGroupes(g);
+    notif("✅ Paramètres enregistrés");
+  }catch(e){ afficherErreur(e); }
+}
+function selectClasseAdmin(idSel){
+  return `<select id="${idSel}">${classes.map(c=>`<option value="${c.id}" ${String(c.id)===String(etat.classeId)?"selected":""}>${c.nom}</option>`).join("")}</select>`;
+}
+function renderElevesAdmin(){
+  const liste=eleves.filter(e=>String(e.classeId)===String(etat.classeId)).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  document.getElementById("admin-eleves").innerHTML=`
+    <div class="admin-form"><label class="petite" style="font-weight:700">Classe</label>${selectClasseAdmin("ae-classe")}
+      <span class="petite">${liste.length} élève(s), actifs et inactifs</span></div>
+    <table class="admin"><thead><tr><th>Nom</th><th>Niveau</th><th>Végétarien</th><th>Actif</th></tr></thead><tbody>
+    ${liste.map(e=>`<tr class="${e.actif?"":"inactif"}"><td>${e.nom}</td><td>${e.niveau}</td>
+      <td><input type="checkbox" data-evege="${e.id}" ${e.vege?"checked":""}></td>
+      <td><input type="checkbox" data-eactif="${e.id}" ${e.actif?"checked":""}></td></tr>`).join("")}
+    </tbody></table>
+    <div class="admin-form">
+      <input id="n-nom" placeholder="Nom du nouvel élève">
+      <select id="n-niveau">${NIVEAUX.map(n=>`<option>${n}</option>`).join("")}</select>
+      ${selectClasseAdmin("n-classe")}
+      <label class="petite"><input type="checkbox" id="n-vege"> végé</label>
+      <button class="btn ghost" id="n-add">➕ Ajouter</button>
+    </div>
+    <p class="petite">Un élève partant passe en « Actif » décoché : il n'est jamais supprimé (historique conservé).</p>`;
+  document.getElementById("ae-classe").onchange=ev=>{etat.classeId=ev.target.value;majHeaderClasse();vueAdmin();};
+  document.querySelectorAll("[data-evege]").forEach(c=>c.onchange=()=>majEleve(c.dataset.evege,"Vegetarien",c.checked?"Oui":"Non"));
+  document.querySelectorAll("[data-eactif]").forEach(c=>c.onchange=()=>majEleve(c.dataset.eactif,"Actif",c.checked?"Oui":"Non"));
+  document.getElementById("n-add").onclick=addEleve;
+}
+async function majEleve(id,champ,valeur){
+  const e=eleves.find(x=>String(x.id)===String(id)); if(!e) return;
+  try{
+    if(!modeDemo) await patchItem(CONFIG.listeEleves,id,{[champ]:valeur});
+    if(champ==="Vegetarien") e.vege=(valeur==="Oui"); else e.actif=(valeur==="Oui");
+    notif("✅ "+e.nom+" mis à jour");
+  }catch(err){ afficherErreur(err); }
+  renderElevesAdmin();
+}
+async function addEleve(){
+  const nom=document.getElementById("n-nom").value.trim();
+  if(!nom){ notif("⚠️ Nom requis"); return; }
+  const niveau=document.getElementById("n-niveau").value;
+  const classeId=document.getElementById("n-classe").value;
+  const vege=document.getElementById("n-vege").checked;
+  try{
+    let id="demo"+Date.now();
+    if(!modeDemo){
+      const r=await postItem(CONFIG.listeEleves,{Title:nom,Niveau:niveau,Vegetarien:vege?"Oui":"Non",Actif:"Oui",ClasseLookupId:classeId});
+      id=String(r.id);
+    }
+    eleves.push({id:id,nom:nom,niveau:niveau,classeId:String(classeId),vege:vege,actif:true});
+    etat.classeId=String(classeId);
+    notif("✅ "+nom+" ajouté"); vueAdmin();
+  }catch(e){ afficherErreur(e); }
+}
+function renderEnsAdmin(){
+  document.getElementById("admin-ens").innerHTML=`
+    <table class="admin"><thead><tr><th>Nom</th><th>Classe</th><th>Compte (e-mail de connexion)</th><th></th></tr></thead><tbody>
+    ${enseignants.map(t=>`<tr><td>${t.nom}</td>
+      <td><select id="ens-cl-${t.id}">${classes.map(c=>`<option value="${c.id}" ${String(c.id)===String(t.classeId)?"selected":""}>${c.nom}</option>`).join("")}</select></td>
+      <td><input id="ens-co-${t.id}" value="${t.compte}" placeholder="email@ecbzh.fr" style="width:100%"></td>
+      <td><button class="btn ghost" data-ens-save="${t.id}">💾</button></td></tr>`).join("")}
+    </tbody></table>
+    ${enseignants.length?"":'<p class="petite">Aucun enseignant (en démo, ajoutez-en un ci-dessous).</p>'}
+    <div class="admin-form">
+      <input id="e-nom" placeholder="Nom de l'enseignant">
+      ${selectClasseAdmin("e-classe")}
+      <input id="e-compte" placeholder="email@ecbzh.fr">
+      <button class="btn ghost" id="e-add">➕ Ajouter</button>
+    </div>
+    <p class="petite">La colonne Compte doit contenir l'e-mail du compte avec lequel la personne se connecte (compte école pour Power Apps, compte M365 pour le site web).</p>`;
+  document.querySelectorAll("[data-ens-save]").forEach(b=>b.onclick=()=>saveEns(b.dataset.ensSave));
+  document.getElementById("e-add").onclick=addEns;
+}
+async function saveEns(id){
+  const t=enseignants.find(x=>String(x.id)===String(id)); if(!t) return;
+  const classeId=document.getElementById("ens-cl-"+id).value;
+  const compte=document.getElementById("ens-co-"+id).value.trim();
+  try{
+    if(!modeDemo) await patchItem(CONFIG.listeEnseignants,id,{ClasseLookupId:classeId,Compte:compte});
+    t.classeId=String(classeId); t.compte=compte.toLowerCase();
+    notif("✅ "+t.nom+" mis à jour");
+  }catch(e){ afficherErreur(e); }
+}
+async function addEns(){
+  const nom=document.getElementById("e-nom").value.trim();
+  const compte=document.getElementById("e-compte").value.trim();
+  const classeId=document.getElementById("e-classe").value;
+  if(!nom||!compte){ notif("⚠️ Nom et e-mail requis"); return; }
+  try{
+    let id="demo"+Date.now();
+    if(!modeDemo){
+      const r=await postItem(CONFIG.listeEnseignants,{Title:nom,Compte:compte,ClasseLookupId:classeId});
+      id=String(r.id);
+    }
+    enseignants.push({id:id,nom:nom,compte:compte.toLowerCase(),classeId:String(classeId),actif:true});
+    notif("✅ "+nom+" ajouté"); vueAdmin();
+  }catch(e){ afficherErreur(e); }
 }
 
 /* ---------- 6. Démo (fictive) ---------- */
 const DEMO={
   classes:[{id:"1",nom:"TPS/PS/MS Moineaux"},{id:"4",nom:"CP"},{id:"8",nom:"CE2/CM1"}],
+  enseignants:[{id:"d1",nom:"Enseignant Exemple",compte:"enseignant@example.fr",classeId:"1",actif:true}],
   eleves:[
-    {id:"e1",nom:"Élève Exemple 1",niveau:"PS",classeId:"1",vege:false},
-    {id:"e2",nom:"Élève Exemple 2",niveau:"MS",classeId:"1",vege:true},
-    {id:"e3",nom:"Élève Exemple 3",niveau:"TPS",classeId:"1",vege:false},
-    {id:"e4",nom:"Élève Exemple 4",niveau:"CP",classeId:"4",vege:false},
-    {id:"e5",nom:"Élève Exemple 5",niveau:"CE2",classeId:"8",vege:true},
+    {id:"e1",nom:"Élève Exemple 1",niveau:"PS",classeId:"1",vege:false,actif:true},
+    {id:"e2",nom:"Élève Exemple 2",niveau:"MS",classeId:"1",vege:true,actif:true},
+    {id:"e3",nom:"Élève Exemple 3",niveau:"TPS",classeId:"1",vege:false,actif:true},
+    {id:"e4",nom:"Élève Exemple 4",niveau:"CP",classeId:"4",vege:false,actif:true},
+    {id:"e5",nom:"Élève Exemple 5",niveau:"CE2",classeId:"8",vege:true,actif:true},
+    {id:"e6",nom:"Élève Exemple 6 (inactif)",niveau:"MS",classeId:"1",vege:false,actif:false},
   ],
 };
 
